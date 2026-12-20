@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
+import qrcode
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -14,8 +15,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-import io
-import qrcode
 
 # --- Sidebar QR Code ---
 st.sidebar.markdown("---")
