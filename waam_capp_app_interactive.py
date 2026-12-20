@@ -14,7 +14,20 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+import io
+import qrcode
 
+# --- Sidebar QR Code ---
+st.sidebar.markdown("---")
+app_url = "https://waam-predictor.streamlit.app"
+qr = qrcode.QRCode(version=1, box_size=6, border=2)
+qr.add_data(app_url)
+qr.make(fit=True)
+qr_img = qr.make_image(fill_color="#1F3864", back_color="white")
+
+buf = io.BytesIO()
+qr_img.save(buf, format="PNG")
+st.sidebar.image(buf.getvalue(), width=140, caption="Scan to open live WAAM Predictor")
 # ==========================================
 # VIBRANT GEN-Z THEME & CONTRASTING FONTS
 # ==========================================
