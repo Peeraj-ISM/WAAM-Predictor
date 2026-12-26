@@ -15,7 +15,32 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+# --- Sidebar: Section 2. Material & Cost Setup ---
+wire_cost_inr = st.sidebar.number_input(
+    "Filler Wire Cost (₹/kg)",
+    min_value=100.0,
+    value=4700.33,
+    step=50.0,
+    format="%.2f",
+)
+fx_inr_per_usd = st.sidebar.number_input(
+    "Exchange Rate (₹ per USD)",
+    min_value=1.0,
+    value=92.86,
+    step=0.50,
+    format="%.2f",
+    help="Editable conversion rate for dual INR/USD cost display.",
+)
 
+wire_cost_usd = wire_cost_inr / fx_inr_per_usd
+st.sidebar.caption(f"≈ ${wire_cost_usd:,.2f} / kg  (1 USD = ₹{fx_inr_per_usd:.2f})")
+
+# --- Cost Calculations ---
+# total_mass_g and waste_mass_g already computed from predicted areas, L, and rho
+total_cost_inr = (total_mass_g / 1000.0) * wire_cost_inr
+scrap_cost_inr = (waste_mass_g / 1000.0) * wire_cost_inr
+total_cost_usd = total_cost_inr / fx_inr_per_usd
+scrap_cost_usd = scrap_cost_inr / fx_inr_per_usd
 # --- Sidebar QR Code ---
 st.sidebar.markdown("---")
 app_url = "https://waam-predictor.streamlit.app"
@@ -23,7 +48,11 @@ qr = qrcode.QRCode(version=1, box_size=6, border=2)
 qr.add_data(app_url)
 qr.make(fit=True)
 qr_img = qr.make_image(fill_color="#1F3864", back_color="white")
+# Primary metric line:
+f"₹{scrap_cost_inr:.2f} <span style='font-size:0.7em; color:#6b7280;'>(${scrap_cost_usd:.2f})</span>"
 
+# Subtext line:
+f"Total wire: ₹{total_cost_inr:.2f} (${total_cost_usd:.2f})"
 buf = io.BytesIO()
 qr_img.save(buf, format="PNG")
 st.sidebar.image(buf.getvalue(), width=140, caption="Scan to open live WAAM Predictor")
