@@ -4,6 +4,7 @@ import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import qrcode
 import streamlit as st
 
 # ==========================================
@@ -14,8 +15,6 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-import io
-import qrcode
 
 # --- Sidebar QR Code ---
 st.sidebar.markdown("---")
@@ -24,10 +23,10 @@ qr = qrcode.QRCode(version=1, box_size=6, border=2)
 qr.add_data(app_url)
 qr.make(fit=True)
 qr_img = qr.make_image(fill_color="#1F3864", back_color="white")
-
 buf = io.BytesIO()
 qr_img.save(buf, format="PNG")
 st.sidebar.image(buf.getvalue(), width=140, caption="Scan to open live WAAM Predictor")
+
 # ==========================================
 # VIBRANT GEN-Z THEME & CONTRASTING FONTS
 # ==========================================
@@ -35,6 +34,9 @@ st.markdown(
     """
     <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap');
+
+    /* Hide top-right Streamlit toolbar for a clean standalone look */
+    [data-testid="stToolbar"] { visibility: hidden; }
 
     /* Global Output Canvas */
     .stApp {
@@ -64,10 +66,10 @@ st.markdown(
     }
     .hero-banner p {
         font-family: 'Plus Jakarta Sans', sans-serif;
-        font-size: 0.96rem;
+        font-size: 1.0rem;
         margin: 0;
         color: #F3E8FF;
-        font-weight: 500;
+        font-weight: 600;
     }
 
     /* Distinct Dark-Neon Sidebar for Inputs (protects Material Icons!) */
@@ -92,7 +94,6 @@ st.markdown(
         color: #34D399 !important;
         font-size: 1.75rem !important;
     }
-    /* Keep sidebar collapse icon crisp and visible */
     section[data-testid="stSidebar"] [data-testid="stIconMaterial"] {
         color: #E2E8F0 !important;
     }
@@ -107,6 +108,56 @@ st.markdown(
         margin-top: -0.55rem;
         margin-bottom: 0.85rem;
         display: inline-block;
+    }
+
+    /* Coming Soon / Out-of-Range Card */
+    .coming-soon-card {
+        background: linear-gradient(135deg, #1E1B4B 0%, #4C1D95 55%, #9D174D 100%);
+        border-radius: 20px;
+        padding: 2.5rem 2.2rem;
+        color: #FFFFFF;
+        text-align: center;
+        box-shadow: 0 16px 36px rgba(76, 29, 149, 0.28);
+        border: 2px solid rgba(56, 189, 248, 0.45);
+        margin: 1.2rem 0;
+    }
+    .coming-soon-badge {
+        display: inline-block;
+        background: linear-gradient(90deg, #06B6D4, #34D399);
+        color: #0F172A;
+        font-family: 'Space Grotesk', sans-serif;
+        font-weight: 700;
+        font-size: 0.85rem;
+        padding: 0.35rem 1.1rem;
+        border-radius: 999px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        margin-bottom: 1rem;
+    }
+    .coming-soon-card h2 {
+        font-family: 'Space Grotesk', sans-serif;
+        font-size: 1.85rem;
+        margin: 0 0 0.6rem 0;
+        color: #FFFFFF;
+    }
+    .coming-soon-card p {
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: 1.0rem;
+        color: #E2E8F0;
+        max-width: 680px;
+        margin: 0 auto 1.2rem auto;
+        line-height: 1.6;
+    }
+    .range-box {
+        display: inline-block;
+        background: rgba(15, 23, 42, 0.55);
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 12px;
+        padding: 0.85rem 1.4rem;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 0.90rem;
+        color: #38BDF8;
+        margin-top: 0.4rem;
     }
 
     /* Section Headings */
@@ -181,7 +232,12 @@ st.markdown(
 )
 
 MODEL_PATH = "waam_m2_champion_models.joblib"
-MM_S_TO_IPM = 60.0 / 25.4  # Exact conversion: 1 mm/s = 2.3622 IPM
+MM_S_TO_IPM = 60.0 / 25.4  # 1 mm/s = 2.3622 IPM
+IPM_TO_MM_S = 25.4 / 60.0  # 1 IPM = 0.4233 mm/s
+
+# Validated experimental bounds (mm/s)
+WS_MIN_MMS, WS_MAX_MMS = 4.23, 13.12
+WFS_MIN_MMS, WFS_MAX_MMS = 38.10, 52.92
 
 # Material library: (density in g/cm3, default wire cost in INR/kg)
 MATERIAL_PRESETS = {
@@ -214,13 +270,13 @@ def render_kpi(col, label, value, sub="", color_class="violet", sub_class=""):
 
 
 # ==========================================
-# HERO HEADER (EXACT TWO-LINE TITLE)
+# HERO HEADER (CENTERED TWO-LINE TITLE + TAGLINE)
 # ==========================================
 st.markdown(
     """
     <div class="hero-banner">
         <h1>Wire Arc Additive Manufacturing (WAAM)<br>Machining Allowance and Material Wastage Predictor</h1>
-        <p>Interactive Process Planning Tool for Safe CNC Machining Allowances, Usable Core Area, and Material Cost Estimation</p>
+        <p>Predict WAAM machining allowances, wastage &amp; cost — in seconds.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -240,30 +296,71 @@ area_models = bundle["area_models"]
 cam_models = bundle["cam_models"]
 
 # ==========================================
-# SIDEBAR: INPUTS (WS & WFS IN mm/s + IPM)
+# SIDEBAR: FREE INTERACTIVE INPUTS (mm/s OR IPM)
 # ==========================================
 st.sidebar.header("1. WAAM Process Inputs")
-ws = st.sidebar.slider(
-    "Weld Speed, WS (mm/s)",
-    min_value=4.23,
-    max_value=13.12,
-    value=6.35,
-    step=0.05,
-    help="Validated experimental domain: 4.23 to 13.12 mm/s (10.0 to 31.0 IPM)",
+unit_mode = st.sidebar.radio(
+    "Input Speed Units",
+    options=["mm/s", "IPM"],
+    horizontal=True,
 )
-ws_ipm = ws * MM_S_TO_IPM
-st.sidebar.markdown(f'<div class="ipm-badge">WS = {ws_ipm:.2f} IPM</div>', unsafe_allow_html=True)
 
-wfs = st.sidebar.slider(
-    "Wire Feed Speed, WFS (mm/s)",
-    min_value=38.10,
-    max_value=52.92,
-    value=44.45,
-    step=0.05,
-    help="Validated experimental domain: 38.10 to 52.92 mm/s (90.0 to 125.0 IPM)",
-)
-wfs_ipm = wfs * MM_S_TO_IPM
-st.sidebar.markdown(f'<div class="ipm-badge">WFS = {wfs_ipm:.2f} IPM</div>', unsafe_allow_html=True)
+if unit_mode == "mm/s":
+    ws = st.sidebar.number_input(
+        "Weld Speed, WS (mm/s)",
+        min_value=0.10,
+        max_value=50.00,
+        value=6.35,
+        step=0.10,
+        help=f"Validated range: {WS_MIN_MMS:.2f} – {WS_MAX_MMS:.2f} mm/s",
+    )
+    ws_ipm = ws * MM_S_TO_IPM
+    st.sidebar.markdown(
+        f'<div class="ipm-badge" style="margin-top:0.25rem;">WS = {ws_ipm:.2f} IPM</div>',
+        unsafe_allow_html=True,
+    )
+
+    wfs = st.sidebar.number_input(
+        "Wire Feed Speed, WFS (mm/s)",
+        min_value=1.00,
+        max_value=150.00,
+        value=44.45,
+        step=0.50,
+        help=f"Validated range: {WFS_MIN_MMS:.2f} – {WFS_MAX_MMS:.2f} mm/s",
+    )
+    wfs_ipm = wfs * MM_S_TO_IPM
+    st.sidebar.markdown(
+        f'<div class="ipm-badge" style="margin-top:0.25rem;">WFS = {wfs_ipm:.2f} IPM</div>',
+        unsafe_allow_html=True,
+    )
+else:
+    ws_ipm = st.sidebar.number_input(
+        "Weld Speed, WS (IPM)",
+        min_value=0.50,
+        max_value=120.00,
+        value=15.00,
+        step=0.50,
+        help=f"Validated range: {WS_MIN_MMS * MM_S_TO_IPM:.1f} – {WS_MAX_MMS * MM_S_TO_IPM:.1f} IPM",
+    )
+    ws = ws_ipm * IPM_TO_MM_S
+    st.sidebar.markdown(
+        f'<div class="ipm-badge" style="margin-top:0.25rem;">WS = {ws:.2f} mm/s</div>',
+        unsafe_allow_html=True,
+    )
+
+    wfs_ipm = st.sidebar.number_input(
+        "Wire Feed Speed, WFS (IPM)",
+        min_value=5.00,
+        max_value=350.00,
+        value=105.00,
+        step=1.00,
+        help=f"Validated range: {WFS_MIN_MMS * MM_S_TO_IPM:.1f} – {WFS_MAX_MMS * MM_S_TO_IPM:.1f} IPM",
+    )
+    wfs = wfs_ipm * IPM_TO_MM_S
+    st.sidebar.markdown(
+        f'<div class="ipm-badge" style="margin-top:0.25rem;">WFS = {wfs:.2f} mm/s</div>',
+        unsafe_allow_html=True,
+    )
 
 wfs_ws_ratio = wfs / ws
 st.sidebar.metric("WFS / WS Ratio", f"{wfs_ws_ratio:.2f}")
@@ -295,7 +392,22 @@ wire_cost_inr_kg = st.sidebar.number_input(
     max_value=100000.0,
     value=float(preset["cost_inr"]),
     step=50.0,
+    format="%.2f",
     key=f"cost_{selected_material}",
+)
+fx_inr_per_usd = st.sidebar.number_input(
+    "Exchange Rate (₹ per USD)",
+    min_value=1.0,
+    max_value=500.0,
+    value=92.86,
+    step=0.50,
+    format="%.2f",
+    help="Editable conversion rate for dual INR/USD cost display.",
+)
+wire_cost_usd_kg = wire_cost_inr_kg / fx_inr_per_usd
+st.sidebar.markdown(
+    f'<div class="ipm-badge" style="margin-top:0.25rem;">≈ ${wire_cost_usd_kg:,.2f} / kg (1 USD = ₹{fx_inr_per_usd:.2f})</div>',
+    unsafe_allow_html=True,
 )
 
 st.sidebar.divider()
@@ -306,6 +418,40 @@ ap_face = st.sidebar.number_input(
 ae_side = st.sidebar.number_input(
     "End Mill Radial Stepover per Pass, ae (mm)", min_value=0.10, max_value=5.00, value=0.50, step=0.05
 )
+
+# ==========================================
+# DOMAIN GUARD: CATCHY "COMING SOON" FOR OUT-OF-RANGE COMBINATIONS
+# ==========================================
+ws_in_range = (WS_MIN_MMS - 0.02) <= ws <= (WS_MAX_MMS + 0.02)
+wfs_in_range = (WFS_MIN_MMS - 0.05) <= wfs <= (WFS_MAX_MMS + 0.05)
+
+if not (ws_in_range and wfs_in_range):
+    out_items = []
+    if not ws_in_range:
+        out_items.append(f"Weld Speed ({ws:.2f} mm/s / {ws_ipm:.1f} IPM)")
+    if not wfs_in_range:
+        out_items.append(f"Wire Feed Speed ({wfs:.2f} mm/s / {wfs_ipm:.1f} IPM)")
+    out_str = " & ".join(out_items)
+
+    st.markdown(
+        f"""
+        <div class="coming-soon-card">
+            <div class="coming-soon-badge">🚀 Coming Soon — Expanding Process Window</div>
+            <h2>Uncharted WAAM Regime Detected!</h2>
+            <p>
+                Your entered <strong>{out_str}</strong> falls outside our currently validated experimental envelope.
+                To keep every machining allowance safe and scientifically reliable, we don't guess outside tested limits —
+                experimental calibration for extended speed regimes is <strong>coming soon</strong>!
+            </p>
+            <div class="range-box">
+                Validated WS: {WS_MIN_MMS:.2f} – {WS_MAX_MMS:.2f} mm/s ({WS_MIN_MMS * MM_S_TO_IPM:.1f} – {WS_MAX_MMS * MM_S_TO_IPM:.1f} IPM)<br>
+                Validated WFS: {WFS_MIN_MMS:.2f} – {WFS_MAX_MMS:.2f} mm/s ({WFS_MIN_MMS * MM_S_TO_IPM:.1f} – {WFS_MAX_MMS * MM_S_TO_IPM:.1f} IPM)
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.stop()
 
 # ==========================================
 # INFERENCE (BACKEND ONLY — METHOD HIDDEN)
@@ -323,8 +469,11 @@ utilization_pct = 100.0 - wastage_pct
 density_g_mm3 = density_g_cm3 / 1000.0
 total_mass_g = pred_bead_area * bead_length_mm * density_g_mm3
 waste_mass_g = pred_waste_area * bead_length_mm * density_g_mm3
+
 waste_cost_inr = (waste_mass_g / 1000.0) * wire_cost_inr_kg
 total_cost_inr = (total_mass_g / 1000.0) * wire_cost_inr_kg
+waste_cost_usd = waste_cost_inr / fx_inr_per_usd
+total_cost_usd = total_cost_inr / fx_inr_per_usd
 
 dh_top = max(float(cam_models["dH_Top_mm"]["model"].predict(X_in)[0] + cam_models["dH_Top_mm"]["q_hat"]), 0.05)
 dw_left = max(float(cam_models["dW_Left_mm_mean"]["model"].predict(X_in)[0] + cam_models["dW_Left_mm_mean"]["q_hat"]), 0.05)
@@ -351,7 +500,14 @@ render_kpi(c1, "Predicted Bead Area", f"{pred_bead_area:.2f} mm²", "Total depos
 render_kpi(c2, "Usable MIR Area", f"{pred_mir_area:.2f} mm²", f"{utilization_pct:.2f}% material yield", "emerald", "good")
 render_kpi(c3, "Machined Wastage Area", f"{pred_waste_area:.2f} mm²", f"{wastage_pct:.2f}% material loss", "pink", "warn")
 render_kpi(c4, f"Waste Mass ({bead_length_mm:.0f} mm)", f"{waste_mass_g:.2f} g", f"Total mass: {total_mass_g:.2f} g", "orange")
-render_kpi(c5, "Est. Scrap Wire Cost", f"₹{waste_cost_inr:.2f}", f"Total wire: ₹{total_cost_inr:.2f}", "pink", "warn")
+render_kpi(
+    c5,
+    "Est. Scrap Wire Cost",
+    f"₹{waste_cost_inr:.2f} <span style='font-size:0.70em; color:#64748B; white-space:nowrap;'>(${waste_cost_usd:.2f})</span>",
+    f"Total wire: ₹{total_cost_inr:.2f} (${total_cost_usd:.2f})",
+    "pink",
+    "warn",
+)
 
 st.markdown("<br>", unsafe_allow_html=True)
 
@@ -432,13 +588,14 @@ with col_plot:
     ax.legend(loc="upper right", fontsize=8.5, frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0")
     ax.grid(True, linestyle="--", alpha=0.35, color="#94A3B8")
     st.pyplot(fig)
+    plt.close(fig)
 
 with col_table:
     st.markdown("#### Process Plan Summary Sheet")
     summary_df = pd.DataFrame([
         {"Parameter": "Selected Alloy", "Value": selected_material, "Unit": "-"},
         {"Parameter": "Alloy Density", "Value": f"{density_g_cm3:.2f}", "Unit": "g/cm³"},
-        {"Parameter": "Filler Wire Cost", "Value": f"₹{wire_cost_inr_kg:.2f}", "Unit": "INR/kg"},
+        {"Parameter": "Filler Wire Cost", "Value": f"₹{wire_cost_inr_kg:.2f} (${wire_cost_usd_kg:.2f})", "Unit": "INR/kg (USD/kg)"},
         {"Parameter": "Weld Speed (WS)", "Value": f"{ws:.2f} ({ws_ipm:.2f} IPM)", "Unit": "mm/s"},
         {"Parameter": "Wire Feed Speed (WFS)", "Value": f"{wfs:.2f} ({wfs_ipm:.2f} IPM)", "Unit": "mm/s"},
         {"Parameter": "WFS / WS Ratio", "Value": f"{wfs_ws_ratio:.2f}", "Unit": "-"},
@@ -451,7 +608,7 @@ with col_table:
         {"Parameter": "Machined Wastage Area", "Value": f"{pred_waste_area:.2f}", "Unit": "mm²"},
         {"Parameter": "Material Utilization", "Value": f"{utilization_pct:.2f}", "Unit": "%"},
         {"Parameter": f"Machined Waste Mass (L={bead_length_mm:.0f} mm)", "Value": f"{waste_mass_g:.2f}", "Unit": "g"},
-        {"Parameter": f"Est. Scrap Wire Cost (L={bead_length_mm:.0f} mm)", "Value": f"₹{waste_cost_inr:.2f}", "Unit": "INR"},
+        {"Parameter": f"Est. Scrap Wire Cost (L={bead_length_mm:.0f} mm)", "Value": f"₹{waste_cost_inr:.2f} (${waste_cost_usd:.2f})", "Unit": "INR (USD)"},
     ])
     st.dataframe(summary_df, use_container_width=True, hide_index=True)
 
