@@ -4,8 +4,8 @@ import matplotlib.patches as patches
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import streamlit as st
 import qrcode
+import streamlit as st
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -15,32 +15,7 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
-# --- Sidebar: Section 2. Material & Cost Setup ---
-wire_cost_inr = st.sidebar.number_input(
-    "Filler Wire Cost (₹/kg)",
-    min_value=100.0,
-    value=4700.33,
-    step=50.0,
-    format="%.2f",
-)
-fx_inr_per_usd = st.sidebar.number_input(
-    "Exchange Rate (₹ per USD)",
-    min_value=1.0,
-    value=92.86,
-    step=0.50,
-    format="%.2f",
-    help="Editable conversion rate for dual INR/USD cost display.",
-)
 
-wire_cost_usd = wire_cost_inr / fx_inr_per_usd
-st.sidebar.caption(f"≈ ${wire_cost_usd:,.2f} / kg  (1 USD = ₹{fx_inr_per_usd:.2f})")
-
-# --- Cost Calculations ---
-# total_mass_g and waste_mass_g already computed from predicted areas, L, and rho
-total_cost_inr = (total_mass_g / 1000.0) * wire_cost_inr
-scrap_cost_inr = (waste_mass_g / 1000.0) * wire_cost_inr
-total_cost_usd = total_cost_inr / fx_inr_per_usd
-scrap_cost_usd = scrap_cost_inr / fx_inr_per_usd
 # --- Sidebar QR Code ---
 st.sidebar.markdown("---")
 app_url = "https://waam-predictor.streamlit.app"
@@ -48,14 +23,10 @@ qr = qrcode.QRCode(version=1, box_size=6, border=2)
 qr.add_data(app_url)
 qr.make(fit=True)
 qr_img = qr.make_image(fill_color="#1F3864", back_color="white")
-# Primary metric line:
-f"₹{scrap_cost_inr:.2f} <span style='font-size:0.7em; color:#6b7280;'>(${scrap_cost_usd:.2f})</span>"
-
-# Subtext line:
-f"Total wire: ₹{total_cost_inr:.2f} (${total_cost_usd:.2f})"
 buf = io.BytesIO()
 qr_img.save(buf, format="PNG")
 st.sidebar.image(buf.getvalue(), width=140, caption="Scan to open live WAAM Predictor")
+
 # ==========================================
 # VIBRANT GEN-Z THEME & CONTRASTING FONTS
 # ==========================================
@@ -299,7 +270,7 @@ def render_kpi(col, label, value, sub="", color_class="violet", sub_class=""):
 
 
 # ==========================================
-# HERO HEADER (CENTERED TWO-LINE TITLE + NEW TAGLINE)
+# HERO HEADER (CENTERED TWO-LINE TITLE + TAGLINE)
 # ==========================================
 st.markdown(
     """
@@ -344,7 +315,10 @@ if unit_mode == "mm/s":
         help=f"Validated range: {WS_MIN_MMS:.2f} – {WS_MAX_MMS:.2f} mm/s",
     )
     ws_ipm = ws * MM_S_TO_IPM
-    st.sidebar.markdown(f'<div class="ipm-badge">WS = {ws_ipm:.2f} IPM</div>', unsafe_allow_html=True)
+    st.sidebar.markdown(
+        f'<div class="ipm-badge" style="margin-top:0.25rem;">WS = {ws_ipm:.2f} IPM</div>',
+        unsafe_allow_html=True,
+    )
 
     wfs = st.sidebar.number_input(
         "Wire Feed Speed, WFS (mm/s)",
@@ -355,7 +329,10 @@ if unit_mode == "mm/s":
         help=f"Validated range: {WFS_MIN_MMS:.2f} – {WFS_MAX_MMS:.2f} mm/s",
     )
     wfs_ipm = wfs * MM_S_TO_IPM
-    st.sidebar.markdown(f'<div class="ipm-badge">WFS = {wfs_ipm:.2f} IPM</div>', unsafe_allow_html=True)
+    st.sidebar.markdown(
+        f'<div class="ipm-badge" style="margin-top:0.25rem;">WFS = {wfs_ipm:.2f} IPM</div>',
+        unsafe_allow_html=True,
+    )
 else:
     ws_ipm = st.sidebar.number_input(
         "Weld Speed, WS (IPM)",
@@ -366,7 +343,10 @@ else:
         help=f"Validated range: {WS_MIN_MMS * MM_S_TO_IPM:.1f} – {WS_MAX_MMS * MM_S_TO_IPM:.1f} IPM",
     )
     ws = ws_ipm * IPM_TO_MM_S
-    st.sidebar.markdown(f'<div class="ipm-badge">WS = {ws:.2f} mm/s</div>', unsafe_allow_html=True)
+    st.sidebar.markdown(
+        f'<div class="ipm-badge" style="margin-top:0.25rem;">WS = {ws:.2f} mm/s</div>',
+        unsafe_allow_html=True,
+    )
 
     wfs_ipm = st.sidebar.number_input(
         "Wire Feed Speed, WFS (IPM)",
@@ -377,7 +357,10 @@ else:
         help=f"Validated range: {WFS_MIN_MMS * MM_S_TO_IPM:.1f} – {WFS_MAX_MMS * MM_S_TO_IPM:.1f} IPM",
     )
     wfs = wfs_ipm * IPM_TO_MM_S
-    st.sidebar.markdown(f'<div class="ipm-badge">WFS = {wfs:.2f} mm/s</div>', unsafe_allow_html=True)
+    st.sidebar.markdown(
+        f'<div class="ipm-badge" style="margin-top:0.25rem;">WFS = {wfs:.2f} mm/s</div>',
+        unsafe_allow_html=True,
+    )
 
 wfs_ws_ratio = wfs / ws
 st.sidebar.metric("WFS / WS Ratio", f"{wfs_ws_ratio:.2f}")
@@ -409,7 +392,22 @@ wire_cost_inr_kg = st.sidebar.number_input(
     max_value=100000.0,
     value=float(preset["cost_inr"]),
     step=50.0,
+    format="%.2f",
     key=f"cost_{selected_material}",
+)
+fx_inr_per_usd = st.sidebar.number_input(
+    "Exchange Rate (₹ per USD)",
+    min_value=1.0,
+    max_value=500.0,
+    value=92.86,
+    step=0.50,
+    format="%.2f",
+    help="Editable conversion rate for dual INR/USD cost display.",
+)
+wire_cost_usd_kg = wire_cost_inr_kg / fx_inr_per_usd
+st.sidebar.markdown(
+    f'<div class="ipm-badge" style="margin-top:0.25rem;">≈ ${wire_cost_usd_kg:,.2f} / kg (1 USD = ₹{fx_inr_per_usd:.2f})</div>',
+    unsafe_allow_html=True,
 )
 
 st.sidebar.divider()
@@ -471,8 +469,11 @@ utilization_pct = 100.0 - wastage_pct
 density_g_mm3 = density_g_cm3 / 1000.0
 total_mass_g = pred_bead_area * bead_length_mm * density_g_mm3
 waste_mass_g = pred_waste_area * bead_length_mm * density_g_mm3
+
 waste_cost_inr = (waste_mass_g / 1000.0) * wire_cost_inr_kg
 total_cost_inr = (total_mass_g / 1000.0) * wire_cost_inr_kg
+waste_cost_usd = waste_cost_inr / fx_inr_per_usd
+total_cost_usd = total_cost_inr / fx_inr_per_usd
 
 dh_top = max(float(cam_models["dH_Top_mm"]["model"].predict(X_in)[0] + cam_models["dH_Top_mm"]["q_hat"]), 0.05)
 dw_left = max(float(cam_models["dW_Left_mm_mean"]["model"].predict(X_in)[0] + cam_models["dW_Left_mm_mean"]["q_hat"]), 0.05)
@@ -499,7 +500,14 @@ render_kpi(c1, "Predicted Bead Area", f"{pred_bead_area:.2f} mm²", "Total depos
 render_kpi(c2, "Usable MIR Area", f"{pred_mir_area:.2f} mm²", f"{utilization_pct:.2f}% material yield", "emerald", "good")
 render_kpi(c3, "Machined Wastage Area", f"{pred_waste_area:.2f} mm²", f"{wastage_pct:.2f}% material loss", "pink", "warn")
 render_kpi(c4, f"Waste Mass ({bead_length_mm:.0f} mm)", f"{waste_mass_g:.2f} g", f"Total mass: {total_mass_g:.2f} g", "orange")
-render_kpi(c5, "Est. Scrap Wire Cost", f"₹{waste_cost_inr:.2f}", f"Total wire: ₹{total_cost_inr:.2f}", "pink", "warn")
+render_kpi(
+    c5,
+    "Est. Scrap Wire Cost",
+    f"₹{waste_cost_inr:.2f} <span style='font-size:0.70em; color:#64748B; white-space:nowrap;'>(${waste_cost_usd:.2f})</span>",
+    f"Total wire: ₹{total_cost_inr:.2f} (${total_cost_usd:.2f})",
+    "pink",
+    "warn",
+)
 
 st.markdown("<br>", unsafe_allow_html=True)
 
@@ -580,13 +588,14 @@ with col_plot:
     ax.legend(loc="upper right", fontsize=8.5, frameon=True, facecolor="#FFFFFF", edgecolor="#E2E8F0")
     ax.grid(True, linestyle="--", alpha=0.35, color="#94A3B8")
     st.pyplot(fig)
+    plt.close(fig)
 
 with col_table:
     st.markdown("#### Process Plan Summary Sheet")
     summary_df = pd.DataFrame([
         {"Parameter": "Selected Alloy", "Value": selected_material, "Unit": "-"},
         {"Parameter": "Alloy Density", "Value": f"{density_g_cm3:.2f}", "Unit": "g/cm³"},
-        {"Parameter": "Filler Wire Cost", "Value": f"₹{wire_cost_inr_kg:.2f}", "Unit": "INR/kg"},
+        {"Parameter": "Filler Wire Cost", "Value": f"₹{wire_cost_inr_kg:.2f} (${wire_cost_usd_kg:.2f})", "Unit": "INR/kg (USD/kg)"},
         {"Parameter": "Weld Speed (WS)", "Value": f"{ws:.2f} ({ws_ipm:.2f} IPM)", "Unit": "mm/s"},
         {"Parameter": "Wire Feed Speed (WFS)", "Value": f"{wfs:.2f} ({wfs_ipm:.2f} IPM)", "Unit": "mm/s"},
         {"Parameter": "WFS / WS Ratio", "Value": f"{wfs_ws_ratio:.2f}", "Unit": "-"},
@@ -599,7 +608,7 @@ with col_table:
         {"Parameter": "Machined Wastage Area", "Value": f"{pred_waste_area:.2f}", "Unit": "mm²"},
         {"Parameter": "Material Utilization", "Value": f"{utilization_pct:.2f}", "Unit": "%"},
         {"Parameter": f"Machined Waste Mass (L={bead_length_mm:.0f} mm)", "Value": f"{waste_mass_g:.2f}", "Unit": "g"},
-        {"Parameter": f"Est. Scrap Wire Cost (L={bead_length_mm:.0f} mm)", "Value": f"₹{waste_cost_inr:.2f}", "Unit": "INR"},
+        {"Parameter": f"Est. Scrap Wire Cost (L={bead_length_mm:.0f} mm)", "Value": f"₹{waste_cost_inr:.2f} (${waste_cost_usd:.2f})", "Unit": "INR (USD)"},
     ])
     st.dataframe(summary_df, use_container_width=True, hide_index=True)
 
